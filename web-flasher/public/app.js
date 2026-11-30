@@ -12,8 +12,12 @@ const els = {
   metaDate: document.getElementById("meta-date"),
   metaSize: document.getElementById("meta-size"),
   metaGithubLink: document.getElementById("meta-github-link"),
-  installBtn: document.getElementById("install-btn"),
-  installActivate: document.getElementById("install-activate"),
+  flashBtn: document.getElementById("flash-btn"),
+  flashProgressWrap: document.getElementById("flash-progress-wrap"),
+  flashStatus: document.getElementById("flash-status"),
+  flashPercent: document.getElementById("flash-percent"),
+  flashProgress: document.getElementById("flash-progress"),
+  flashLog: document.getElementById("flash-log"),
   downloadLinks: document.getElementById("download-links"),
   otaDownload: document.getElementById("ota-download"),
   factoryDownload: document.getElementById("factory-download"),
@@ -28,13 +32,21 @@ let state = {
   releasesByBranch: {},
 };
 
+let selectedRelease = null;
+let isFlashing = false;
 let domPurifyPromise;
+let esptoolPromise;
 
 function loadDOMPurify() {
   domPurifyPromise ??= import("https://esm.sh/dompurify@3.2.4").then(
     (mod) => mod.default ?? mod
   );
   return domPurifyPromise;
+}
+
+function loadEsptool() {
+  esptoolPromise ??= import("https://cdn.jsdelivr.net/npm/esptool-js@0.7.1/+esm");
+  return esptoolPromise;
 }
 
 async function safeSetHTML(el, html) {
@@ -141,6 +153,10 @@ function formatDate(iso) {
   }).format(d);
 }
 
+function isWebSerialSupported() {
+  return window.isSecureContext && "serial" in navigator;
+}
+
 function checkBrowserCompatibility() {
   if (!window.isSecureContext) {
     els.compatBanner.textContent =
@@ -165,6 +181,34 @@ function showError(message) {
   els.errorBanner.hidden = false;
 }
 
+function appendLog(text) {
+  els.flashLog.textContent += text;
+  els.flashLog.scrollTop = els.flashLog.scrollHeight;
+}
+
+function setProgress(statusText, percent) {
+  els.flashStatus.textContent = statusText;
+  if (typeof percent === "number") {
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+    els.flashProgress.value = clamped;
+    els.flashPercent.textContent = `${clamped}%`;
+  } else {
+    els.flashProgress.removeAttribute("value");
+    els.flashPercent.textContent = "";
+  }
+}
+
+function updateFlashButtonState() {
+  if (isFlashing) {
+    els.flashBtn.disabled = true;
+    els.flashBtn.textContent = "Flashing…";
+    return;
+  }
+
+  els.flashBtn.textContent = "Flash via USB";
+  els.flashBtn.disabled = !selectedRelease?.flashable || !isWebSerialSupported();
+}
+
 function populateBranches() {
   els.branchSelect.replaceChildren();
   if (!state.branches.length) {
@@ -174,6 +218,7 @@ function populateBranches() {
     els.branchSelect.append(opt);
     els.branchSelect.disabled = true;
     els.versionSelect.disabled = true;
+    renderSelectedRelease(null);
     return;
   }
 
@@ -221,12 +266,13 @@ function populateVersions(branch) {
 }
 
 async function renderSelectedRelease(release) {
+  selectedRelease = release;
+
   if (!release) {
     els.releaseMeta.hidden = true;
     els.downloadLinks.hidden = true;
-    els.installActivate.disabled = true;
-    els.installBtn.removeAttribute("manifest");
     els.notesVersion.textContent = "";
+    updateFlashButtonState();
     await safeSetHTML(els.releaseNotes, "<p>No firmware release selected.</p>");
     return;
   }
@@ -240,16 +286,7 @@ async function renderSelectedRelease(release) {
   els.metaGithubLink.href = release.htmlUrl || `https://github.com/${state.repo}/releases`;
 
   const encodedTag = encodeURIComponent(release.tag);
-
-  if (release.flashable) {
-    els.installBtn.setAttribute("manifest", `/api/manifest/${encodedTag}`);
-    els.installActivate.disabled = false;
-    els.installActivate.textContent = `Install ${release.tag} via USB`;
-  } else {
-    els.installBtn.removeAttribute("manifest");
-    els.installActivate.disabled = true;
-    els.installActivate.textContent = "Factory binary unavailable for this release";
-  }
+  updateFlashButtonState();
 
   const hasDownloads = Boolean(release.otaAsset || release.factoryAsset);
   els.downloadLinks.hidden = !hasDownloads;
@@ -270,6 +307,112 @@ async function renderSelectedRelease(release) {
 
   els.notesVersion.textContent = `${release.branch} · ${release.tag}`;
   await safeSetHTML(els.releaseNotes, markdownToHtml(release.notes));
+}
+
+async function flashSelectedRelease() {
+  if (isFlashing || !selectedRelease?.factoryAsset || !isWebSerialSupported()) {
+    return;
+  }
+
+  showError("");
+
+  let port;
+  try {
+    port = await navigator.serial.requestPort({});
+  } catch (err) {
+    // User dismissed the browser port picker
+    if (err?.name === "NotFoundError") {
+      return;
+    }
+    showError(`Could not open serial port: ${err.message}`);
+    return;
+  }
+
+  isFlashing = true;
+  els.branchSelect.disabled = true;
+  els.versionSelect.disabled = true;
+  els.refreshBtn.disabled = true;
+  updateFlashButtonState();
+
+  els.flashProgressWrap.hidden = false;
+  els.flashLog.textContent = "";
+  setProgress(`Downloading ${selectedRelease.factoryAsset.name}…`, null);
+
+  let transport = null;
+  try {
+    const encodedTag = encodeURIComponent(selectedRelease.tag);
+    const encodedFile = encodeURIComponent(selectedRelease.factoryAsset.name);
+    const fwUrl = `/api/firmware/${encodedTag}/${encodedFile}`;
+
+    const [fwRes, { Transport, ESPLoader }] = await Promise.all([
+      fetch(fwUrl),
+      loadEsptool(),
+    ]);
+    if (!fwRes.ok) {
+      throw new Error(`Firmware download failed (HTTP ${fwRes.status})`);
+    }
+    const firmwareBytes = new Uint8Array(await fwRes.arrayBuffer());
+    appendLog(`Downloaded ${selectedRelease.factoryAsset.name} (${formatBytes(firmwareBytes.length)})\n`);
+
+    setProgress("Connecting to ESP32-C3…", null);
+    transport = new Transport(port, true);
+
+    const terminal = {
+      clean: () => {
+        els.flashLog.textContent = "";
+      },
+      writeLine: (line) => appendLog(`${line}\n`),
+      write: (chunk) => appendLog(chunk),
+    };
+
+    const esploader = new ESPLoader({
+      transport,
+      baudrate: 460800,
+      terminal,
+    });
+
+    const chip = await esploader.main();
+    appendLog(`Connected: ${chip}\n`);
+
+    setProgress(`Erasing & flashing ${selectedRelease.tag}…`, null);
+    await esploader.writeFlash({
+      fileArray: [{ data: firmwareBytes, address: 0x0 }],
+      flashSize: "keep",
+      flashMode: "keep",
+      flashFreq: "keep",
+      eraseAll: true,
+      compress: true,
+      reportProgress: (_fileIndex, written, total) => {
+        const pct = total > 0 ? (written / total) * 100 : 0;
+        setProgress(`Flashing ${selectedRelease.tag}…`, pct);
+      },
+    });
+
+    setProgress("Resetting device…", 100);
+    await esploader.after("hard_reset");
+
+    appendLog("\nDone! Tap RST if the screen does not reboot automatically.\n");
+    setProgress(`Successfully flashed ${selectedRelease.tag}!`, 100);
+  } catch (err) {
+    appendLog(`\nError: ${err.message}\n`);
+    setProgress("Flashing failed", 0);
+    showError(
+      `Flashing failed: ${err.message}. If the board didn't connect, hold BOOT, tap RST, release BOOT, and try again.`
+    );
+  } finally {
+    if (transport) {
+      try {
+        await transport.disconnect();
+      } catch {
+        // Ignore disconnect errors if the device already reset
+      }
+    }
+    isFlashing = false;
+    els.branchSelect.disabled = !state.branches.length;
+    els.versionSelect.disabled = !(state.releasesByBranch[els.branchSelect.value]?.length);
+    els.refreshBtn.disabled = false;
+    updateFlashButtonState();
+  }
 }
 
 async function loadReleases(forceRefresh = false) {
@@ -319,6 +462,7 @@ els.versionSelect.addEventListener("change", () => {
 });
 
 els.refreshBtn.addEventListener("click", () => loadReleases(true));
+els.flashBtn.addEventListener("click", () => flashSelectedRelease());
 
 checkBrowserCompatibility();
 loadReleases(false);

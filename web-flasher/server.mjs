@@ -231,7 +231,7 @@ export function createFlasherServer(options = {}) {
       const ext = path.extname(resolved).toLowerCase();
       res.writeHead(200, {
         "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-        "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=3600",
+        "Cache-Control": "no-cache",
       });
       fs.createReadStream(resolved).pipe(res);
     } catch {

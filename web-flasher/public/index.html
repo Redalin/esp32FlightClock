@@ -5,11 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>ESP32-C3 Flight Clock — Web Flasher</title>
-    <link rel="stylesheet" href="/styles.css" />
-    <script
-      type="module"
-      src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"
-    ></script>
+    <link rel="stylesheet" href="/styles.css?v=2" />
   </head>
   <body>
     <main class="shell">
@@ -82,26 +78,28 @@
 
         <p class="flash-hint">
           Connect your ESP32-C3 Super Mini with a data-capable USB-C cable, then click
-          <strong>Install Firmware</strong>. Choose the serial port in the browser prompt.
+          <strong>Flash via USB</strong>. Selecting the serial port will immediately erase the chip
+          and install the selected firmware.
         </p>
 
         <div class="flash-actions">
-          <esp-web-install-button id="install-btn">
-            <button slot="activate" class="primary-btn" id="install-activate" type="button" disabled>
-              Install Firmware via USB
-            </button>
-            <span slot="unsupported" class="muted">
-              Web Serial is not supported in this browser. Use Chrome, Edge, or Opera over HTTPS.
-            </span>
-            <span slot="not-allowed" class="muted">
-              USB flashing requires HTTPS (or localhost).
-            </span>
-          </esp-web-install-button>
+          <button class="primary-btn" id="flash-btn" type="button" disabled>
+            Flash via USB
+          </button>
 
           <div class="secondary-downloads" id="download-links" hidden>
             <a id="ota-download" class="ghost-btn" href="#" hidden>Download OTA (.bin)</a>
             <a id="factory-download" class="ghost-btn" href="#" hidden>Download Factory (.bin)</a>
           </div>
+        </div>
+
+        <div id="flash-progress-wrap" class="flash-progress-wrap" hidden>
+          <div class="flash-progress-header">
+            <span id="flash-status" class="flash-status">Preparing…</span>
+            <span id="flash-percent" class="muted">0%</span>
+          </div>
+          <progress id="flash-progress" max="100" value="0"></progress>
+          <pre id="flash-log" class="flash-log" aria-live="polite"></pre>
         </div>
       </section>
 
@@ -136,6 +134,6 @@
       </details>
     </main>
 
-    <script type="module" src="/app.js"></script>
+    <script type="module" src="/app.js?v=2"></script>
   </body>
 </html>
