@@ -137,7 +137,39 @@ def main() -> int:
     safe_variant = re.sub(r"[^0-9A-Za-z._-]", "_", args.variant.strip()) if args.variant else ""
     variant_part = f"-{safe_variant}" if safe_variant else ""
 
-    bootloader = find_file([os.path.join(build_dir, "bootloader.bin")], "bootloader.bin")
+    bootloader = find_file(
+        [
+            os.path.join(build_dir, "bootloader.bin"),
+            os.path.join(build_dir, "bootloader*.bin"),
+            os.path.join(
+                pio_home,
+                "packages",
+                "framework-arduinoespressif32*",
+                "tools",
+                "sdk",
+                "esp32c3",
+                "bin",
+                "bootloader_dio_80m.bin",
+            ),
+            os.path.join(
+                pio_home,
+                "packages",
+                "framework-arduinoespressif32-libs*",
+                "esp32c3",
+                "bin",
+                "bootloader_dio_80m.bin",
+            ),
+            os.path.join(
+                pio_home,
+                "packages",
+                "framework-arduinoespressif32*",
+                "variants",
+                "esp32c3",
+                "bootloader*.bin",
+            ),
+        ],
+        "bootloader.bin",
+    )
     partitions = find_file([os.path.join(build_dir, "partitions.bin")], "partitions.bin")
     boot_app0 = find_file(
         [
@@ -148,7 +180,15 @@ def main() -> int:
                 "tools",
                 "partitions",
                 "boot_app0.bin",
-            )
+            ),
+            os.path.join(
+                pio_home,
+                "packages",
+                "framework-arduinoespressif32-libs*",
+                "esp32c3",
+                "bin",
+                "boot_app0.bin",
+            ),
         ],
         "boot_app0.bin",
     )
