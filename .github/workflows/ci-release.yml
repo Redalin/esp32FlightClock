@@ -97,6 +97,7 @@ jobs:
 
       - name: Package OTA and merged factory firmware for both screens
         run: |
+          ls -la .pio/build/esp32-c3-supermini .pio/build/esp32-c3-supermini-21
           python3 scripts/merge_firmware.py \
             --env esp32-c3-supermini \
             --variant 1.28-gc9a01 \
