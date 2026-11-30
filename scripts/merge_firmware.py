@@ -109,6 +109,16 @@ def main() -> int:
         help="Version string (without leading 'v'). Defaults to FW_VERSION in include/config.h.",
     )
     parser.add_argument(
+        "--variant",
+        default="",
+        help="Optional screen/hardware variant tag (e.g. '1.28-gc9a01' or '2.1-gc9b72').",
+    )
+    parser.add_argument(
+        "--append-checksums",
+        action="store_true",
+        help="Append to SHA256SUMS.txt instead of overwriting it.",
+    )
+    parser.add_argument(
         "--out-dir",
         default="dist",
         help="Output directory for packaged firmware artifacts.",
@@ -124,6 +134,8 @@ def main() -> int:
     )
     clean_version = raw_version.lstrip("v")
     safe_version = re.sub(r"[^0-9A-Za-z._-]", "_", clean_version)
+    safe_variant = re.sub(r"[^0-9A-Za-z._-]", "_", args.variant.strip()) if args.variant else ""
+    variant_part = f"-{safe_variant}" if safe_variant else ""
 
     bootloader = find_file([os.path.join(build_dir, "bootloader.bin")], "bootloader.bin")
     partitions = find_file([os.path.join(build_dir, "partitions.bin")], "partitions.bin")
@@ -151,8 +163,8 @@ def main() -> int:
     out_dir = os.path.abspath(args.out_dir)
     os.makedirs(out_dir, exist_ok=True)
 
-    ota_name = f"flightclock-v{safe_version}-ota.bin"
-    factory_name = f"flightclock-v{safe_version}-factory.bin"
+    ota_name = f"flightclock-v{safe_version}{variant_part}-ota.bin"
+    factory_name = f"flightclock-v{safe_version}{variant_part}-factory.bin"
     ota_path = os.path.join(out_dir, ota_name)
     factory_path = os.path.join(out_dir, factory_name)
 
@@ -167,7 +179,7 @@ def main() -> int:
     )
 
     manifest = {
-        "name": "ESP32-C3 Flight Clock",
+        "name": f"ESP32-C3 Flight Clock{f' ({safe_variant})' if safe_variant else ''}",
         "version": f"v{safe_version}",
         "new_install_prompt_erase": True,
         "builds": [
@@ -177,7 +189,8 @@ def main() -> int:
             }
         ],
     }
-    manifest_path = os.path.join(out_dir, "manifest.json")
+    manifest_name = f"manifest{variant_part}.json"
+    manifest_path = os.path.join(out_dir, manifest_name)
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
@@ -187,7 +200,8 @@ def main() -> int:
         f"{sha256_file(ota_path)}  {ota_name}",
     ]
     checksum_path = os.path.join(out_dir, "SHA256SUMS.txt")
-    with open(checksum_path, "w", encoding="utf-8") as f:
+    mode = "a" if args.append_checksums else "w"
+    with open(checksum_path, mode, encoding="utf-8") as f:
         f.write("\n".join(checksum_lines) + "\n")
 
     print("Packaged firmware artifacts:")

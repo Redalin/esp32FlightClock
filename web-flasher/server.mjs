@@ -24,45 +24,89 @@ const BRANCH_PRIORITY = new Map([
   ["dev", 3],
 ]);
 
+export const SCREEN_VARIANTS = [
+  { id: "1.28-gc9a01", label: '1.28" Round — GC9A01 (240×240)' },
+  { id: "2.1-gc9b72", label: '2.1" Round — GC9B72 (360×360)' },
+];
+
+function detectScreenVariant(lowerName) {
+  if (lowerName.includes("2.1-gc9b72") || lowerName.includes("gc9b72")) {
+    return "2.1-gc9b72";
+  }
+  if (lowerName.includes("1.28-gc9a01") || lowerName.includes("gc9a01")) {
+    return "1.28-gc9a01";
+  }
+  // Legacy single-screen builds targeted the 1.28" GC9A01 display
+  return "1.28-gc9a01";
+}
+
+function toAssetMeta(asset) {
+  return {
+    name: asset.name,
+    size: asset.size ?? 0,
+    downloadUrl: asset.browser_download_url,
+    apiUrl: asset.url,
+  };
+}
+
 export function selectFirmwareAssets(assets = []) {
-  let factoryAsset = null;
-  let otaAsset = null;
+  const variants = {};
+  for (const screen of SCREEN_VARIANTS) {
+    variants[screen.id] = {
+      id: screen.id,
+      label: screen.label,
+      factoryAsset: null,
+      otaAsset: null,
+      flashable: false,
+    };
+  }
+
   let checksumAsset = null;
+  const allAssets = [];
 
   for (const asset of assets) {
     if (!asset?.name) continue;
     const lower = asset.name.toLowerCase();
+    const meta = toAssetMeta(asset);
+
     if (lower === "sha256sums.txt" || lower.endsWith(".sha256")) {
-      checksumAsset = {
-        name: asset.name,
-        size: asset.size ?? 0,
-        downloadUrl: asset.browser_download_url,
-        apiUrl: asset.url,
-      };
-    } else if (
+      checksumAsset = meta;
+      allAssets.push(meta);
+      continue;
+    }
+
+    const screenId = detectScreenVariant(lower);
+    const bucket = variants[screenId];
+    if (!bucket) continue;
+
+    if (
       lower.endsWith("-factory.bin") ||
       (lower.includes("merged") && lower.endsWith(".bin"))
     ) {
-      factoryAsset = {
-        name: asset.name,
-        size: asset.size ?? 0,
-        downloadUrl: asset.browser_download_url,
-        apiUrl: asset.url,
-      };
+      bucket.factoryAsset = meta;
+      bucket.flashable = true;
+      allAssets.push(meta);
     } else if (
       lower.endsWith("-ota.bin") ||
       (lower.startsWith("firmware") && lower.endsWith(".bin"))
     ) {
-      otaAsset = {
-        name: asset.name,
-        size: asset.size ?? 0,
-        downloadUrl: asset.browser_download_url,
-        apiUrl: asset.url,
-      };
+      bucket.otaAsset = meta;
+      allAssets.push(meta);
     }
   }
 
-  return { factoryAsset, otaAsset, checksumAsset };
+  const defaultVariant =
+    variants["1.28-gc9a01"].flashable || variants["1.28-gc9a01"].otaAsset
+      ? variants["1.28-gc9a01"]
+      : Object.values(variants).find((v) => v.flashable || v.otaAsset) || variants["1.28-gc9a01"];
+
+  return {
+    variants,
+    factoryAsset: defaultVariant.factoryAsset,
+    otaAsset: defaultVariant.otaAsset,
+    checksumAsset,
+    allAssets,
+  };
 }
 
 export function normalizeBranch(targetCommitish, defaultBranch = "main") {
@@ -72,6 +116,16 @@ export function normalizeBranch(targetCommitish, defaultBranch = "main") {
   return targetCommitish.trim();
 }
 
+function toPublicVariant(v) {
+  return {
+    id: v.id,
+    label: v.label,
+    factoryAsset: v.factoryAsset ? { name: v.factoryAsset.name, size: v.factoryAsset.size } : null,
+    otaAsset: v.otaAsset ? { name: v.otaAsset.name, size: v.otaAsset.size } : null,
+    flashable: Boolean(v.factoryAsset),
+  };
+}
+
 export function groupReleasesByBranch(rawReleases = [], defaultBranch = "main") {
   const releasesByBranch = {};
   const releasesByTag = new Map();
@@ -79,7 +133,13 @@ export function groupReleasesByBranch(rawReleases = [], defaultBranch = "main") 
   for (const rel of rawReleases) {
     if (!rel || rel.draft || !rel.tag_name) continue;
     const branch = normalizeBranch(rel.target_commitish, defaultBranch);
-    const { factoryAsset, otaAsset, checksumAsset } = selectFirmwareAssets(rel.assets);
+    const { variants, factoryAsset, otaAsset, checksumAsset, allAssets } =
+      selectFirmwareAssets(rel.assets);
+
+    const publicVariants = {};
+    for (const [id, v] of Object.entries(variants)) {
+      publicVariants[id] = toPublicVariant(v);
+    }
 
     const entry = {
       tag: rel.tag_name,
@@ -89,11 +149,12 @@ export function groupReleasesByBranch(rawReleases = [], defaultBranch = "main") 
       publishedAt: rel.published_at || rel.created_at || "",
       htmlUrl: rel.html_url || "",
       notes: rel.body || "",
+      variants: publicVariants,
       factoryAsset: factoryAsset ? { name: factoryAsset.name, size: factoryAsset.size } : null,
       otaAsset: otaAsset ? { name: otaAsset.name, size: otaAsset.size } : null,
       checksumAsset: checksumAsset ? { name: checksumAsset.name, size: checksumAsset.size } : null,
-      flashable: Boolean(factoryAsset),
-      _rawAssets: { factoryAsset, otaAsset, checksumAsset },
+      flashable: Object.values(publicVariants).some((v) => v.flashable),
+      _rawAssets: allAssets,
     };
 
     if (!releasesByBranch[branch]) {
@@ -119,12 +180,14 @@ export function groupReleasesByBranch(rawReleases = [], defaultBranch = "main") 
   return { branches, releasesByBranch, releasesByTag };
 }
 
-export function buildManifest(release, appTitle = "ESP32-C3 Flight Clock") {
-  if (!release?.factoryAsset?.name) {
+export function buildManifest(release, appTitle = "ESP32-C3 Flight Clock", screenId = "1.28-gc9a01") {
+  const variant = release?.variants?.[screenId];
+  const factoryAsset = variant?.factoryAsset || (screenId === "1.28-gc9a01" ? release?.factoryAsset : null);
+  if (!factoryAsset?.name) {
     return null;
   }
   const encodedTag = encodeURIComponent(release.tag);
-  const encodedFile = encodeURIComponent(release.factoryAsset.name);
+  const encodedFile = encodeURIComponent(factoryAsset.name);
   return {
     name: appTitle,
     version: release.tag,
@@ -257,7 +320,7 @@ export function createFlasherServer(options = {}) {
       }
 
       if (pathname === "/api/config") {
-        sendJson(res, 200, { repo, defaultBranch, appTitle });
+        sendJson(res, 200, { repo, defaultBranch, appTitle, screens: SCREEN_VARIANTS });
         return;
       }
 
@@ -268,6 +331,7 @@ export function createFlasherServer(options = {}) {
           repo,
           defaultBranch,
           appTitle,
+          screens: SCREEN_VARIANTS,
           fetchedAt: data.fetchedAt,
           ...stripInternalFields(data),
         });
@@ -277,15 +341,18 @@ export function createFlasherServer(options = {}) {
       const manifestMatch = pathname.match(/^\/api\/manifest\/([^/]+)$/);
       if (manifestMatch) {
         const tag = decodeURIComponent(manifestMatch[1]);
+        const screenId = url.searchParams.get("screen") || "1.28-gc9a01";
         const data = await getReleases(false);
         const release = data.releasesByTag.get(tag);
         if (!release) {
           sendJson(res, 404, { error: `Release '${tag}' not found` });
           return;
         }
-        const manifest = buildManifest(release, appTitle);
+        const manifest = buildManifest(release, appTitle, screenId);
         if (!manifest) {
-          sendJson(res, 404, { error: `Release '${tag}' has no factory firmware binary` });
+          sendJson(res, 404, {
+            error: `Release '${tag}' has no factory firmware binary for '${screenId}'`,
+          });
           return;
         }
         sendJson(res, 200, manifest, { "Access-Control-Allow-Origin": "*" });
@@ -303,15 +370,12 @@ export function createFlasherServer(options = {}) {
           return;
         }
 
-        const allowed = Object.values(release._rawAssets).filter(Boolean);
-        const asset = allowed.find((a) => a.name === filename);
+        const asset = (release._rawAssets || []).find((a) => a.name === filename);
         if (!asset) {
           sendJson(res, 404, { error: `Asset '${filename}' not found in release '${tag}'` });
           return;
         }
 
-        // Use the GitHub API asset endpoint when a token is configured (supports private repos),
-        // otherwise fetch the public browser_download_url directly.
         const upstreamUrl = token && asset.apiUrl ? asset.apiUrl : asset.downloadUrl;
         const upstreamHeaders =
           token && asset.apiUrl

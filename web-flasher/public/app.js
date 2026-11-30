@@ -5,6 +5,7 @@ const els = {
   compatBanner: document.getElementById("compat-banner"),
   errorBanner: document.getElementById("error-banner"),
   syncStatus: document.getElementById("sync-status"),
+  screenSelect: document.getElementById("screen-select"),
   branchSelect: document.getElementById("branch-select"),
   versionSelect: document.getElementById("version-select"),
   releaseMeta: document.getElementById("release-meta"),
@@ -25,9 +26,15 @@ const els = {
   releaseNotes: document.getElementById("release-notes"),
 };
 
+const SCREEN_STORAGE_KEY = "flightclock.selectedScreen";
+
 let state = {
   repo: "",
   defaultBranch: "main",
+  screens: [
+    { id: "1.28-gc9a01", label: '1.28" Round — GC9A01 (240×240)' },
+    { id: "2.1-gc9b72", label: '2.1" Round — GC9B72 (360×360)' },
+  ],
   branches: [],
   releasesByBranch: {},
 };
@@ -198,6 +205,27 @@ function setProgress(statusText, percent) {
   }
 }
 
+function getSelectedScreenId() {
+  return els.screenSelect.value || "1.28-gc9a01";
+}
+
+function getSelectedVariant() {
+  if (!selectedRelease) return null;
+  const screenId = getSelectedScreenId();
+  if (selectedRelease.variants && selectedRelease.variants[screenId]) {
+    return selectedRelease.variants[screenId];
+  }
+  if (screenId === "1.28-gc9a01") {
+    return {
+      id: screenId,
+      factoryAsset: selectedRelease.factoryAsset,
+      otaAsset: selectedRelease.otaAsset,
+      flashable: Boolean(selectedRelease.factoryAsset),
+    };
+  }
+  return null;
+}
+
 function updateFlashButtonState() {
   if (isFlashing) {
     els.flashBtn.disabled = true;
@@ -205,8 +233,35 @@ function updateFlashButtonState() {
     return;
   }
 
+  const variant = getSelectedVariant();
   els.flashBtn.textContent = "Flash via USB";
-  els.flashBtn.disabled = !selectedRelease?.flashable || !isWebSerialSupported();
+  els.flashBtn.disabled = !variant?.flashable || !isWebSerialSupported();
+}
+
+function populateScreens() {
+  const screens = state.screens?.length
+    ? state.screens
+    : [
+        { id: "1.28-gc9a01", label: '1.28" Round — GC9A01 (240×240)' },
+        { id: "2.1-gc9b72", label: '2.1" Round — GC9B72 (360×360)' },
+      ];
+  const saved = (() => {
+    try {
+      return localStorage.getItem(SCREEN_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  const current = els.screenSelect.value || saved || screens[0].id;
+
+  els.screenSelect.replaceChildren();
+  for (const screen of screens) {
+    const opt = document.createElement("option");
+    opt.value = screen.id;
+    opt.textContent = screen.label;
+    els.screenSelect.append(opt);
+  }
+  els.screenSelect.value = screens.some((s) => s.id === current) ? current : screens[0].id;
 }
 
 function populateBranches() {
@@ -277,29 +332,33 @@ async function renderSelectedRelease(release) {
     return;
   }
 
+  const variant = getSelectedVariant();
+  const screenObj = state.screens?.find((s) => s.id === getSelectedScreenId());
+  const screenLabel = screenObj ? screenObj.label : getSelectedScreenId();
+
   els.releaseMeta.hidden = false;
   els.metaBadge.textContent = release.prerelease ? "Pre-release" : "Stable";
   els.metaDate.textContent = release.publishedAt ? `Published ${formatDate(release.publishedAt)}` : "";
-  els.metaSize.textContent = release.factoryAsset
-    ? `Factory image: ${formatBytes(release.factoryAsset.size)}`
-    : "No factory image attached";
+  els.metaSize.textContent = variant?.factoryAsset
+    ? `Factory image: ${formatBytes(variant.factoryAsset.size)}`
+    : `No ${screenLabel} binary in this release`;
   els.metaGithubLink.href = release.htmlUrl || `https://github.com/${state.repo}/releases`;
 
   const encodedTag = encodeURIComponent(release.tag);
   updateFlashButtonState();
 
-  const hasDownloads = Boolean(release.otaAsset || release.factoryAsset);
+  const hasDownloads = Boolean(variant?.otaAsset || variant?.factoryAsset);
   els.downloadLinks.hidden = !hasDownloads;
 
-  if (release.otaAsset) {
-    els.otaDownload.href = `/api/firmware/${encodedTag}/${encodeURIComponent(release.otaAsset.name)}`;
+  if (variant?.otaAsset) {
+    els.otaDownload.href = `/api/firmware/${encodedTag}/${encodeURIComponent(variant.otaAsset.name)}`;
     els.otaDownload.hidden = false;
   } else {
     els.otaDownload.hidden = true;
   }
 
-  if (release.factoryAsset) {
-    els.factoryDownload.href = `/api/firmware/${encodedTag}/${encodeURIComponent(release.factoryAsset.name)}`;
+  if (variant?.factoryAsset) {
+    els.factoryDownload.href = `/api/firmware/${encodedTag}/${encodeURIComponent(variant.factoryAsset.name)}`;
     els.factoryDownload.hidden = false;
   } else {
     els.factoryDownload.hidden = true;
@@ -310,7 +369,8 @@ async function renderSelectedRelease(release) {
 }
 
 async function flashSelectedRelease() {
-  if (isFlashing || !selectedRelease?.factoryAsset || !isWebSerialSupported()) {
+  const variant = getSelectedVariant();
+  if (isFlashing || !selectedRelease || !variant?.factoryAsset || !isWebSerialSupported()) {
     return;
   }
 
@@ -320,7 +380,6 @@ async function flashSelectedRelease() {
   try {
     port = await navigator.serial.requestPort({});
   } catch (err) {
-    // User dismissed the browser port picker
     if (err?.name === "NotFoundError") {
       return;
     }
@@ -329,6 +388,7 @@ async function flashSelectedRelease() {
   }
 
   isFlashing = true;
+  els.screenSelect.disabled = true;
   els.branchSelect.disabled = true;
   els.versionSelect.disabled = true;
   els.refreshBtn.disabled = true;
@@ -336,12 +396,12 @@ async function flashSelectedRelease() {
 
   els.flashProgressWrap.hidden = false;
   els.flashLog.textContent = "";
-  setProgress(`Downloading ${selectedRelease.factoryAsset.name}…`, null);
+  setProgress(`Downloading ${variant.factoryAsset.name}…`, null);
 
   let transport = null;
   try {
     const encodedTag = encodeURIComponent(selectedRelease.tag);
-    const encodedFile = encodeURIComponent(selectedRelease.factoryAsset.name);
+    const encodedFile = encodeURIComponent(variant.factoryAsset.name);
     const fwUrl = `/api/firmware/${encodedTag}/${encodedFile}`;
 
     const [fwRes, { Transport, ESPLoader }] = await Promise.all([
@@ -352,7 +412,7 @@ async function flashSelectedRelease() {
       throw new Error(`Firmware download failed (HTTP ${fwRes.status})`);
     }
     const firmwareBytes = new Uint8Array(await fwRes.arrayBuffer());
-    appendLog(`Downloaded ${selectedRelease.factoryAsset.name} (${formatBytes(firmwareBytes.length)})\n`);
+    appendLog(`Downloaded ${variant.factoryAsset.name} (${formatBytes(firmwareBytes.length)})\n`);
 
     setProgress("Connecting to ESP32-C3…", null);
     transport = new Transport(port, true);
@@ -408,6 +468,7 @@ async function flashSelectedRelease() {
       }
     }
     isFlashing = false;
+    els.screenSelect.disabled = false;
     els.branchSelect.disabled = !state.branches.length;
     els.versionSelect.disabled = !(state.releasesByBranch[els.branchSelect.value]?.length);
     els.refreshBtn.disabled = false;
@@ -436,6 +497,8 @@ async function loadReleases(forceRefresh = false) {
       els.repoLink.href = `https://github.com/${data.repo}`;
     }
 
+    populateScreens();
+
     const total = Object.values(data.releasesByBranch || {}).reduce((sum, l) => sum + l.length, 0);
     els.syncStatus.textContent =
       total > 0
@@ -451,6 +514,15 @@ async function loadReleases(forceRefresh = false) {
   }
 }
 
+els.screenSelect.addEventListener("change", () => {
+  try {
+    localStorage.setItem(SCREEN_STORAGE_KEY, els.screenSelect.value);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+  renderSelectedRelease(selectedRelease);
+});
+
 els.branchSelect.addEventListener("change", () => {
   populateVersions(els.branchSelect.value);
 });
@@ -465,4 +537,5 @@ els.refreshBtn.addEventListener("click", () => loadReleases(true));
 els.flashBtn.addEventListener("click", () => flashSelectedRelease());
 
 checkBrowserCompatibility();
+populateScreens();
 loadReleases(false);
