@@ -20,12 +20,17 @@ def read_fw_version(config_path: str) -> str:
     return match.group(1).strip()
 
 
-def find_file(candidates: list[str], label: str) -> str:
+def find_file(candidates: list[str], label: str, required: bool = True, build_dir: str | None = None) -> str | None:
     for pattern in candidates:
-        matches = sorted(glob.glob(pattern))
+        matches = sorted(glob.glob(pattern, recursive=True))
         if matches:
             return matches[0]
-    raise FileNotFoundError(f"Could not locate {label}. Checked: {candidates}")
+    if not required:
+        return None
+    listing = ""
+    if build_dir and os.path.isdir(build_dir):
+        listing = f" Build dir contents: {sorted(os.listdir(build_dir))}"
+    raise FileNotFoundError(f"Could not locate {label}. Checked: {candidates}.{listing}")
 
 
 def sha256_file(path: str) -> str:
@@ -36,6 +41,44 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
+def get_esptool_cmd(pio_home: str) -> list[str]:
+    esptool_candidates = [
+        os.path.join(pio_home, "packages", "tool-esptoolpy", "esptool.py"),
+        os.path.join(pio_home, "packages", "tool-esptoolpy", "esptool"),
+    ]
+    esptool_bin = next((p for p in esptool_candidates if os.path.isfile(p)), None)
+
+    if esptool_bin and esptool_bin.endswith(".py"):
+        return [sys.executable, esptool_bin]
+    if esptool_bin:
+        return [esptool_bin]
+    if shutil.which("esptool.py"):
+        return [shutil.which("esptool.py")]
+    if shutil.which("esptool"):
+        return [shutil.which("esptool")]
+    return [sys.executable, "-m", "esptool"]
+
+
+def build_bootloader_from_elf(pio_home: str, elf_path: str, out_path: str) -> str:
+    cmd = get_esptool_cmd(pio_home) + [
+        "--chip",
+        "esp32c3",
+        "elf2image",
+        "--flash_mode",
+        "dio",
+        "--flash_freq",
+        "80m",
+        "--flash_size",
+        "4MB",
+        "-o",
+        out_path,
+        elf_path,
+    ]
+    print("Building bootloader.bin from ELF:", " ".join(cmd))
+    subprocess.run(cmd, check=True)
+    return out_path
+
+
 def run_esptool_merge(
     pio_home: str,
     out_path: str,
@@ -44,46 +87,27 @@ def run_esptool_merge(
     boot_app0: str,
     app_bin: str,
 ) -> None:
-    esptool_candidates = [
-        os.path.join(pio_home, "packages", "tool-esptoolpy", "esptool.py"),
-        os.path.join(pio_home, "packages", "tool-esptoolpy", "esptool"),
+    cmd = get_esptool_cmd(pio_home) + [
+        "--chip",
+        "esp32c3",
+        "merge_bin",
+        "-o",
+        out_path,
+        "--flash_mode",
+        "dio",
+        "--flash_freq",
+        "80m",
+        "--flash_size",
+        "4MB",
+        "0x0",
+        bootloader,
+        "0x8000",
+        partitions,
+        "0xe000",
+        boot_app0,
+        "0x10000",
+        app_bin,
     ]
-    esptool_bin = next((p for p in esptool_candidates if os.path.isfile(p)), None)
-
-    if esptool_bin and esptool_bin.endswith(".py"):
-        cmd = [sys.executable, esptool_bin]
-    elif esptool_bin:
-        cmd = [esptool_bin]
-    elif shutil.which("esptool.py"):
-        cmd = [shutil.which("esptool.py")]
-    elif shutil.which("esptool"):
-        cmd = [shutil.which("esptool")]
-    else:
-        cmd = [sys.executable, "-m", "esptool"]
-
-    cmd.extend(
-        [
-            "--chip",
-            "esp32c3",
-            "merge_bin",
-            "-o",
-            out_path,
-            "--flash_mode",
-            "dio",
-            "--flash_freq",
-            "80m",
-            "--flash_size",
-            "4MB",
-            "0x0",
-            bootloader,
-            "0x8000",
-            partitions,
-            "0xe000",
-            boot_app0,
-            "0x10000",
-            app_bin,
-        ]
-    )
 
     print("Running:", " ".join(cmd))
     subprocess.run(cmd, check=True)
@@ -109,6 +133,16 @@ def main() -> int:
         help="Version string (without leading 'v'). Defaults to FW_VERSION in include/config.h.",
     )
     parser.add_argument(
+        "--variant",
+        default="",
+        help="Optional screen/hardware variant tag (e.g. '1.28-gc9a01' or '2.1-gc9b72').",
+    )
+    parser.add_argument(
+        "--append-checksums",
+        action="store_true",
+        help="Append to SHA256SUMS.txt instead of overwriting it.",
+    )
+    parser.add_argument(
         "--out-dir",
         default="dist",
         help="Output directory for packaged firmware artifacts.",
@@ -124,21 +158,46 @@ def main() -> int:
     )
     clean_version = raw_version.lstrip("v")
     safe_version = re.sub(r"[^0-9A-Za-z._-]", "_", clean_version)
+    safe_variant = re.sub(r"[^0-9A-Za-z._-]", "_", args.variant.strip()) if args.variant else ""
+    variant_part = f"-{safe_variant}" if safe_variant else ""
 
-    bootloader = find_file([os.path.join(build_dir, "bootloader.bin")], "bootloader.bin")
-    partitions = find_file([os.path.join(build_dir, "partitions.bin")], "partitions.bin")
+    bootloader = find_file(
+        [
+            os.path.join(build_dir, "bootloader.bin"),
+            os.path.join(build_dir, "bootloader*.bin"),
+            os.path.join(pio_home, "packages", "framework-arduinoespressif32*", "**", "esp32c3", "**", "bootloader_dio_80m.bin"),
+            os.path.join(pio_home, "packages", "framework-arduinoespressif32*", "**", "esp32c3", "**", "bootloader*.bin"),
+        ],
+        "bootloader.bin",
+        required=False,
+    )
+    if not bootloader:
+        bootloader_elf = find_file(
+            [
+                os.path.join(pio_home, "packages", "framework-arduinoespressif32*", "**", "esp32c3", "**", "bootloader_dio_80m.elf"),
+                os.path.join(pio_home, "packages", "framework-arduinoespressif32*", "**", "esp32c3", "**", "bootloader*.elf"),
+            ],
+            "bootloader.bin or bootloader_dio_80m.elf",
+            build_dir=build_dir,
+        )
+        os.makedirs(build_dir, exist_ok=True)
+        bootloader = build_bootloader_from_elf(
+            pio_home=pio_home,
+            elf_path=bootloader_elf,
+            out_path=os.path.join(build_dir, "bootloader.bin"),
+        )
+
+    partitions = find_file(
+        [os.path.join(build_dir, "partitions.bin")],
+        "partitions.bin",
+        build_dir=build_dir,
+    )
     boot_app0 = find_file(
         [
-            os.path.join(
-                pio_home,
-                "packages",
-                "framework-arduinoespressif32*",
-                "tools",
-                "partitions",
-                "boot_app0.bin",
-            )
+            os.path.join(pio_home, "packages", "framework-arduinoespressif32*", "**", "boot_app0.bin"),
         ],
         "boot_app0.bin",
+        build_dir=build_dir,
     )
     app_bin = find_file(
         [
@@ -146,13 +205,14 @@ def main() -> int:
             os.path.join(build_dir, "firmware.bin"),
         ],
         "compiled firmware binary",
+        build_dir=build_dir,
     )
 
     out_dir = os.path.abspath(args.out_dir)
     os.makedirs(out_dir, exist_ok=True)
 
-    ota_name = f"flightclock-v{safe_version}-ota.bin"
-    factory_name = f"flightclock-v{safe_version}-factory.bin"
+    ota_name = f"flightclock-v{safe_version}{variant_part}-ota.bin"
+    factory_name = f"flightclock-v{safe_version}{variant_part}-factory.bin"
     ota_path = os.path.join(out_dir, ota_name)
     factory_path = os.path.join(out_dir, factory_name)
 
@@ -167,7 +227,7 @@ def main() -> int:
     )
 
     manifest = {
-        "name": "ESP32-C3 Flight Clock",
+        "name": f"ESP32-C3 Flight Clock{f' ({safe_variant})' if safe_variant else ''}",
         "version": f"v{safe_version}",
         "new_install_prompt_erase": True,
         "builds": [
@@ -177,7 +237,8 @@ def main() -> int:
             }
         ],
     }
-    manifest_path = os.path.join(out_dir, "manifest.json")
+    manifest_name = f"manifest{variant_part}.json"
+    manifest_path = os.path.join(out_dir, manifest_name)
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
@@ -187,7 +248,8 @@ def main() -> int:
         f"{sha256_file(ota_path)}  {ota_name}",
     ]
     checksum_path = os.path.join(out_dir, "SHA256SUMS.txt")
-    with open(checksum_path, "w", encoding="utf-8") as f:
+    mode = "a" if args.append_checksums else "w"
+    with open(checksum_path, mode, encoding="utf-8") as f:
         f.write("\n".join(checksum_lines) + "\n")
 
     print("Packaged firmware artifacts:")

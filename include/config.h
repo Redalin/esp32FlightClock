@@ -7,7 +7,7 @@
 #include "config_utils.h"
 
 // Firmware release version (bump for every release; also appended to the compiled .bin filename)
-#define FW_VERSION "1.0.9"
+#define FW_VERSION "1.1.1"
 
 // ESP32-C3 Super Mini onboard LED (active LOW)
 #ifndef LED_PIN
