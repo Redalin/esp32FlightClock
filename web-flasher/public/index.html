@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>ESP32-C3 Flight Clock — Web Flasher</title>
-    <link rel="stylesheet" href="/styles.css?v=2" />
+    <link rel="stylesheet" href="/styles.css?v=3" />
   </head>
   <body>
     <main class="shell">
@@ -45,6 +45,14 @@
         </div>
 
         <div class="controls-grid">
+          <div class="field">
+            <label for="screen-select">Screen Size</label>
+            <select id="screen-select">
+              <option value="1.28-gc9a01">1.28&quot; Round — GC9A01 (240×240)</option>
+              <option value="2.1-gc9b72">2.1&quot; Round — GC9B72 (360×360)</option>
+            </select>
+          </div>
+
           <div class="field">
             <label for="branch-select">Branch</label>
             <select id="branch-select" disabled>
@@ -134,6 +142,6 @@
       </details>
     </main>
 
-    <script type="module" src="/app.js?v=2"></script>
+    <script type="module" src="/app.js?v=3"></script>
   </body>
 </html>
