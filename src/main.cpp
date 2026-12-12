@@ -2,6 +2,7 @@
 #include <ArduinoOTA.h>
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <esp_idf_version.h>
 #include <esp_sleep.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -381,7 +382,11 @@ bool connectWifiSta(uint32_t timeoutMs = WIFI_CONNECT_TIMEOUT_MS,
   WiFi.setHostname(MDNS_HOSTNAME);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false); // Keep RX active for reliable mDNS multicast & weak-link ACKs
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
+  esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW20);
+#else
   esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+#endif
   applyWifiTxPower(cfg.wifiTxPowerDbm);
 
   for (uint8_t attempt = 1; attempt <= maxAttempts; ++attempt) {
@@ -506,7 +511,11 @@ void setup() {
   Serial.begin(115200);
   delay(800); // Allow USB-CDC host to attach
   Log::init();
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+  wokeFromDeepSleep = (esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER)) != 0;
+#else
   wokeFromDeepSleep = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER);
+#endif
   Log::println("=== ESP32-C3 Flight Clock v" FW_VERSION " ===");
   if (wokeFromDeepSleep) {
     Log::println("[Sleep] Woke from deep sleep timer");
