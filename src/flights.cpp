@@ -811,7 +811,9 @@ void resetConnection() {
   closeFlightConnection();
 }
 
-bool fetchClosest(const AppConfig& cfg, FlightInfo& out) {
+bool fetchAll(const AppConfig& cfg, FlightList& out) {
+  out.count = 0;
+  out.totalInRange = 0;
   if (!cfg.locationConfigured) {
     return false;
   }
@@ -913,18 +915,20 @@ bool fetchClosest(const AppConfig& cfg, FlightInfo& out) {
       Log::printf("[Flights] %s: 0 aircraft within %.1fkm\n", usedHost, cfg.searchRadiusKm);
       lastPollWasEmpty = true;
     }
-    out.active = false;
+    out.count = 0;
     out.totalInRange = 0;
     return true;
   }
   lastPollWasEmpty = false;
 
-  float bestDistKm = 1e9f;
+  struct Candidate {
+    FlightInfo info;
+    double lat = 0.0;
+    double lon = 0.0;
+  };
+  Candidate candidates[MAX_TRACKED_FLIGHTS];
+  size_t candCount = 0;
   int countInRange = 0;
-  FlightInfo best;
-
-  double bestLat = 0.0;
-  double bestLon = 0.0;
 
   unsigned int noPosCount = 0;
   unsigned int groundCount = 0;
@@ -976,37 +980,57 @@ bool fetchClosest(const AppConfig& cfg, FlightInfo& out) {
     }
 
     ++countInRange;
-    if (distKm < bestDistKm) {
-      bestDistKm = distKm;
-      best.active = true;
-      copyTrimmed(best.callsign, sizeof(best.callsign), plane["flight"] | "");
-      if (best.callsign[0] == '\0') {
-        copyTrimmed(best.callsign, sizeof(best.callsign), plane["r"] | "UNKNOWN");
+    if (candCount < MAX_TRACKED_FLIGHTS || distKm < candidates[candCount - 1].info.distanceKm) {
+      Candidate cand;
+      cand.info.active = true;
+      copyTrimmed(cand.info.callsign, sizeof(cand.info.callsign), plane["flight"] | "");
+      if (cand.info.callsign[0] == '\0') {
+        copyTrimmed(cand.info.callsign, sizeof(cand.info.callsign), plane["r"] | "UNKNOWN");
       }
-      copyTrimmed(best.registration, sizeof(best.registration), plane["r"] | "");
-      copyTrimmed(best.aircraftType, sizeof(best.aircraftType), plane["t"] | "");
-      best.altitudeFt = altFt;
-      best.verticalRateFpm = plane["baro_rate"] | 0;
-      best.speedKnots = plane["gs"] | 0.0f;
-      best.trackDeg = plane["track"] | 0.0f;
-      best.distanceKm = distKm;
-      best.bearingDeg = initialBearingDeg(cfg.latitude, cfg.longitude, pLat, pLon);
-      best.lastSeenMs = millis();
-      bestLat = pLat;
-      bestLon = pLon;
+      copyTrimmed(cand.info.registration, sizeof(cand.info.registration), plane["r"] | "");
+      copyTrimmed(cand.info.aircraftType, sizeof(cand.info.aircraftType), plane["t"] | "");
+      cand.info.altitudeFt = altFt;
+      cand.info.verticalRateFpm = plane["baro_rate"] | 0;
+      cand.info.speedKnots = plane["gs"] | 0.0f;
+      cand.info.trackDeg = plane["track"] | 0.0f;
+      cand.info.distanceKm = distKm;
+      cand.info.bearingDeg = initialBearingDeg(cfg.latitude, cfg.longitude, pLat, pLon);
+      cand.info.lastSeenMs = millis();
+      cand.lat = pLat;
+      cand.lon = pLon;
+
+      size_t insertPos = candCount;
+      if (candCount < MAX_TRACKED_FLIGHTS) {
+        ++candCount;
+      } else {
+        insertPos = MAX_TRACKED_FLIGHTS - 1;
+      }
+      while (insertPos > 0 && distKm < candidates[insertPos - 1].info.distanceKm) {
+        candidates[insertPos] = candidates[insertPos - 1];
+        --insertPos;
+      }
+      candidates[insertPos] = cand;
     }
   }
 
-  if (countInRange > 0) {
-    fetchRoute(best.callsign,
-               bestLat,
-               bestLon,
-               best.origin,
-               sizeof(best.origin),
-               best.destination,
-               sizeof(best.destination));
-    best.totalInRange = countInRange;
-    out = best;
+  if (countInRange > 0 && candCount > 0) {
+    size_t routeLimit = cfg.alternateFlights ? candCount : 1;
+    for (size_t i = 0; i < candCount; ++i) {
+      if (i < routeLimit) {
+        fetchRoute(candidates[i].info.callsign,
+                   candidates[i].lat,
+                   candidates[i].lon,
+                   candidates[i].info.origin,
+                   sizeof(candidates[i].info.origin),
+                   candidates[i].info.destination,
+                   sizeof(candidates[i].info.destination));
+      }
+      candidates[i].info.displayIndex = static_cast<int>(i) + 1;
+      candidates[i].info.totalInRange = countInRange;
+      out.items[i] = candidates[i].info;
+    }
+    out.count = candCount;
+    out.totalInRange = countInRange;
   } else {
     if (skippedReason) {
       Log::printf("[Flights] %u from %s, 0 matched (gnd=%u alt=%u dist=%u noPos=%u; nearest=%s %.1fkm %ldft [%s])\n",
@@ -1026,6 +1050,20 @@ bool fetchClosest(const AppConfig& cfg, FlightInfo& out) {
                   usedHost,
                   noPosCount);
     }
+    out.count = 0;
+    out.totalInRange = 0;
+  }
+  return true;
+}
+
+bool fetchClosest(const AppConfig& cfg, FlightInfo& out) {
+  FlightList list;
+  if (!fetchAll(cfg, list)) {
+    return false;
+  }
+  if (list.count > 0) {
+    out = list.items[0];
+  } else {
     out.active = false;
     out.totalInRange = 0;
   }

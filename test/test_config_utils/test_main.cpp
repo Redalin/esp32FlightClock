@@ -37,11 +37,21 @@ void test_normalize_compass_heading(void) {
   TEST_ASSERT_EQUAL_UINT16(359, normalizeCompassHeading(359));
 }
 
+void test_clamp_flight_cycle_sec(void) {
+  TEST_ASSERT_EQUAL_UINT8(2, clampFlightCycleSec(-5));
+  TEST_ASSERT_EQUAL_UINT8(2, clampFlightCycleSec(0));
+  TEST_ASSERT_EQUAL_UINT8(2, clampFlightCycleSec(2));
+  TEST_ASSERT_EQUAL_UINT8(5, clampFlightCycleSec(5));
+  TEST_ASSERT_EQUAL_UINT8(30, clampFlightCycleSec(30));
+  TEST_ASSERT_EQUAL_UINT8(30, clampFlightCycleSec(120));
+}
+
 int main(int argc, char **argv) {
   UNITY_BEGIN();
   RUN_TEST(test_clamp_wifi_tx_power_bounds);
   RUN_TEST(test_clamp_wifi_tx_power_half_dbm_rounding);
   RUN_TEST(test_clamp_display_offset);
   RUN_TEST(test_normalize_compass_heading);
+  RUN_TEST(test_clamp_flight_cycle_sec);
   return UNITY_END();
 }

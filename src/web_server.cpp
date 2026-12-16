@@ -70,6 +70,8 @@ void handleGetConfig() {
   doc["flightPollSec"] = gCfg->flightPollSec;
   doc["maxAltitudeFt"] = gCfg->maxAltitudeFt;
   doc["flightSource"] = gCfg->flightSource;
+  doc["alternateFlights"] = gCfg->alternateFlights;
+  doc["flightCycleSec"] = gCfg->flightCycleSec;
   doc["quietHoursEnabled"] = gCfg->quietHoursEnabled;
   doc["quietStartHour"] = gCfg->quietStartHour;
   doc["quietEndHour"] = gCfg->quietEndHour;
@@ -162,6 +164,13 @@ void handlePostConfig() {
   String src = server.arg("flightSource");
   if (src == "adsb.fi" || src == "airplanes.live" || src == "adsb.lol") {
     gCfg->flightSource = src;
+  }
+
+  if (server.hasArg("alternateFlights")) {
+    gCfg->alternateFlights = parseBool(server.arg("alternateFlights"));
+  }
+  if (server.hasArg("flightCycleSec")) {
+    gCfg->flightCycleSec = clampFlightCycleSec(server.arg("flightCycleSec").toInt());
   }
 
   if (server.hasArg("quietHoursEnabled")) {

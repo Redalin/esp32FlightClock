@@ -667,6 +667,7 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
   static int32_t lastAltFt = 0;
   static int32_t lastDistTenths = -1;
   static int32_t lastBearingDeg = -1;
+  static int lastDisplayIndex = -1;
   static int lastTotalInRange = -1;
   static bool lastAviationUnits = false;
   static bool lastImperialDist = false;
@@ -681,6 +682,7 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
       lastAltFt == flight.altitudeFt &&
       lastDistTenths == distTenths &&
       lastBearingDeg == bearingInt &&
+      lastDisplayIndex == flight.displayIndex &&
       lastTotalInRange == flight.totalInRange &&
       lastAviationUnits == cfg.useAviationUnits &&
       lastImperialDist == cfg.useImperialDist &&
@@ -694,6 +696,7 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
   lastAltFt = flight.altitudeFt;
   lastDistTenths = distTenths;
   lastBearingDeg = bearingInt;
+  lastDisplayIndex = flight.displayIndex;
   lastTotalInRange = flight.totalInRange;
   lastAviationUnits = cfg.useAviationUnits;
   lastImperialDist = cfg.useImperialDist;
@@ -736,7 +739,8 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
   spr.setTextColor(COL_BG, COL_AMBER);
   if (flight.totalInRange > 1) {
     char hdr[24];
-    snprintf(hdr, sizeof(hdr), "OVERHEAD (1/%d)", flight.totalInRange);
+    int idx = (flight.displayIndex >= 1) ? flight.displayIndex : 1;
+    snprintf(hdr, sizeof(hdr), "OVERHEAD (%d/%d)", idx, flight.totalInRange);
     drawText(hdr, kCx, 30, &fonts::Font2);
   } else {
     drawText("PLANE OVERHEAD", kCx, 30, &fonts::Font2);

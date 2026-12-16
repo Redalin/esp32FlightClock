@@ -20,3 +20,9 @@ inline uint16_t normalizeCompassHeading(int val) {
   if (m < 0) m += 360;
   return static_cast<uint16_t>(m);
 }
+
+inline uint8_t clampFlightCycleSec(int val) {
+  if (val < 2) return 2;
+  if (val > 30) return 30;
+  return static_cast<uint8_t>(val);
+}

@@ -60,6 +60,8 @@ void load(AppConfig& cfg) {
   cfg.flightPollSec = prefs.getUShort("fPoll", defaults.flightPollSec);
   cfg.maxAltitudeFt = prefs.getInt("maxAlt", defaults.maxAltitudeFt);
   cfg.flightSource = prefs.getString("fSrc", defaults.flightSource);
+  cfg.alternateFlights = prefs.getBool("altFlt", defaults.alternateFlights);
+  cfg.flightCycleSec = clampFlightCycleSec(prefs.getUChar("fltCyc", defaults.flightCycleSec));
   cfg.quietHoursEnabled = prefs.getBool("qEn", defaults.quietHoursEnabled);
   cfg.quietStartHour = prefs.getUChar("qStart", defaults.quietStartHour);
   cfg.quietEndHour = prefs.getUChar("qEnd", defaults.quietEndHour);
@@ -92,6 +94,8 @@ void save(const AppConfig& cfg) {
   prefs.putUShort("fPoll", cfg.flightPollSec);
   prefs.putInt("maxAlt", cfg.maxAltitudeFt);
   prefs.putString("fSrc", cfg.flightSource);
+  prefs.putBool("altFlt", cfg.alternateFlights);
+  prefs.putUChar("fltCyc", clampFlightCycleSec(cfg.flightCycleSec));
   prefs.putBool("qEn", cfg.quietHoursEnabled);
   prefs.putUChar("qStart", cfg.quietStartHour);
   prefs.putUChar("qEnd", cfg.quietEndHour);

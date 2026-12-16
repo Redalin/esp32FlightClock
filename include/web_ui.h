@@ -927,6 +927,21 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         </div>
 
         <div class="check-row">
+          <input type="checkbox" id="alternateFlights" name="alternateFlights" value="true">
+          <label for="alternateFlights">Alternate display of aircraft on screen</label>
+        </div>
+
+        <div class="field" id="flightCycleWrap" hidden>
+          <div class="range-header">
+            <label for="flightCycleSec">Aircraft Switch Interval</label>
+            <output for="flightCycleSec" id="flightCycle-val" class="range-value">5 s</output>
+          </div>
+          <span id="flightCycle-hint" class="hint">How often to switch to the next detected aircraft when multiple are in range (2&ndash;30 seconds). When unchecked, only the closest aircraft is shown.</span>
+          <input type="range" id="flightCycleSec" name="flightCycleSec" min="2" max="30" step="1" value="5"
+            aria-describedby="flightCycle-hint" aria-valuetext="5 seconds">
+        </div>
+
+        <div class="check-row">
           <input type="checkbox" id="quietHoursEnabled" name="quietHoursEnabled">
           <label for="quietHoursEnabled">Turn display off &amp; deep sleep during quiet hours</label>
         </div>
@@ -1171,10 +1186,10 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       'wifiSsid', 'wifiPass', 'wifiTxPowerDbm', 'latitude', 'longitude',
       'timezone', 'brightness', 'displayOffsetX', 'displayOffsetY', 'compassHeadingDeg',
       'searchRadiusKm', 'flightPollSec',
-      'maxAltitudeFt', 'flightSource', 'quietStartHour', 'quietEndHour'
+      'maxAltitudeFt', 'flightSource', 'flightCycleSec', 'quietStartHour', 'quietEndHour'
     ];
     const trackedBoolFields = [
-      'use24Hour', 'useFahrenheit', 'useAviationUnits', 'useImperialDist', 'quietHoursEnabled'
+      'use24Hour', 'useFahrenheit', 'useAviationUnits', 'useImperialDist', 'alternateFlights', 'quietHoursEnabled'
     ];
     let savedSnapshot = null;
 
@@ -1226,6 +1241,7 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       });
       document.getElementById('tzPreset').value = '';
       syncTxPowerSlider();
+      syncFlightCycleUI();
       previewDisplayOffset();
       syncCompassVisual(compassInput.value, false);
       updateDirtyState();
@@ -1411,6 +1427,25 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     syncTxPowerSlider();
     txPowerInput.addEventListener('input', syncTxPowerSlider);
 
+    // Alternate aircraft display & switch interval slider sync
+    const altFlightsCheck = document.getElementById('alternateFlights');
+    const flightCycleWrap = document.getElementById('flightCycleWrap');
+    const flightCycleInput = document.getElementById('flightCycleSec');
+    const flightCycleOut = document.getElementById('flightCycle-val');
+    function syncFlightCycleUI() {
+      flightCycleWrap.hidden = !altFlightsCheck.checked;
+      const val = parseInt(flightCycleInput.value, 10);
+      const sec = Number.isFinite(val) ? val : 5;
+      flightCycleInput.style.setProperty('--attr-min', flightCycleInput.min || 2);
+      flightCycleInput.style.setProperty('--attr-max', flightCycleInput.max || 30);
+      flightCycleInput.style.setProperty('--control-value', flightCycleInput.value);
+      flightCycleInput.setAttribute('aria-valuetext', `${sec} seconds`);
+      flightCycleOut.textContent = `${sec} s`;
+    }
+    syncFlightCycleUI();
+    altFlightsCheck.addEventListener('change', syncFlightCycleUI);
+    flightCycleInput.addEventListener('input', syncFlightCycleUI);
+
     // Timezone preset helper
     document.getElementById('tzPreset').addEventListener('change', (e) => {
       if (e.target.value) {
@@ -1535,6 +1570,9 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         document.getElementById('flightPollSec').value = c.flightPollSec ?? 30;
         document.getElementById('maxAltitudeFt').value = c.maxAltitudeFt ?? 5000;
         document.getElementById('flightSource').value = c.flightSource || 'airplanes.live';
+        altFlightsCheck.checked = !!c.alternateFlights;
+        flightCycleInput.value = c.flightCycleSec ?? 5;
+        syncFlightCycleUI();
         document.getElementById('quietHoursEnabled').checked = c.quietHoursEnabled !== false;
         document.getElementById('quietStartHour').value = c.quietStartHour ?? 1;
         document.getElementById('quietEndHour').value = c.quietEndHour ?? 6;
@@ -1644,7 +1682,7 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       floatSaveBtn.disabled = true;
       const body = new URLSearchParams(new FormData(form));
       // Ensure unchecked checkboxes are explicitly sent as false
-      ['use24Hour', 'useFahrenheit', 'useAviationUnits', 'useImperialDist', 'quietHoursEnabled'].forEach((k) => {
+      ['use24Hour', 'useFahrenheit', 'useAviationUnits', 'useImperialDist', 'alternateFlights', 'quietHoursEnabled'].forEach((k) => {
         if (!document.getElementById(k).checked) body.set(k, 'false');
       });
 
