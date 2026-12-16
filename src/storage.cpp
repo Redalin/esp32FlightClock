@@ -51,6 +51,7 @@ void load(AppConfig& cfg) {
   cfg.use24Hour = prefs.getBool("h24", defaults.use24Hour);
   cfg.useFahrenheit = prefs.getBool("fahr", defaults.useFahrenheit);
   cfg.useImperialDist = prefs.getBool("imp", defaults.useImperialDist);
+  cfg.useAviationUnits = prefs.getBool("avUnit", cfg.useImperialDist);
   cfg.brightness = prefs.getUChar("bright", defaults.brightness);
   cfg.displayOffsetX = clampDisplayOffset(prefs.getChar("offX", defaults.displayOffsetX));
   cfg.displayOffsetY = clampDisplayOffset(prefs.getChar("offY", defaults.displayOffsetY));
@@ -59,6 +60,8 @@ void load(AppConfig& cfg) {
   cfg.flightPollSec = prefs.getUShort("fPoll", defaults.flightPollSec);
   cfg.maxAltitudeFt = prefs.getInt("maxAlt", defaults.maxAltitudeFt);
   cfg.flightSource = prefs.getString("fSrc", defaults.flightSource);
+  cfg.alternateFlights = prefs.getBool("altFlt", defaults.alternateFlights);
+  cfg.flightCycleSec = clampFlightCycleSec(prefs.getUChar("fltCyc", defaults.flightCycleSec));
   cfg.quietHoursEnabled = prefs.getBool("qEn", defaults.quietHoursEnabled);
   cfg.quietStartHour = prefs.getUChar("qStart", defaults.quietStartHour);
   cfg.quietEndHour = prefs.getUChar("qEnd", defaults.quietEndHour);
@@ -81,6 +84,7 @@ void save(const AppConfig& cfg) {
   prefs.putString("tz", cfg.timezone);
   prefs.putBool("h24", cfg.use24Hour);
   prefs.putBool("fahr", cfg.useFahrenheit);
+  prefs.putBool("avUnit", cfg.useAviationUnits);
   prefs.putBool("imp", cfg.useImperialDist);
   prefs.putUChar("bright", cfg.brightness);
   prefs.putChar("offX", clampDisplayOffset(cfg.displayOffsetX));
@@ -90,6 +94,8 @@ void save(const AppConfig& cfg) {
   prefs.putUShort("fPoll", cfg.flightPollSec);
   prefs.putInt("maxAlt", cfg.maxAltitudeFt);
   prefs.putString("fSrc", cfg.flightSource);
+  prefs.putBool("altFlt", cfg.alternateFlights);
+  prefs.putUChar("fltCyc", clampFlightCycleSec(cfg.flightCycleSec));
   prefs.putBool("qEn", cfg.quietHoursEnabled);
   prefs.putUChar("qStart", cfg.quietStartHour);
   prefs.putUChar("qEnd", cfg.quietEndHour);

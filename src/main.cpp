@@ -22,6 +22,9 @@ namespace {
 AppConfig cfg;
 WeatherData weather;
 FlightInfo flight;
+FlightList trackedFlights;
+size_t activeFlightIdx = 0;
+unsigned long lastFlightCycleMs = 0;
 FlightInfo testFlight;
 PortalServer::State netState;
 
@@ -38,7 +41,7 @@ SemaphoreHandle_t netMutex = nullptr;
 TaskHandle_t netTaskHandle = nullptr;
 AppConfig netCfg;
 WeatherData netWeatherResult;
-FlightInfo netFlightResult;
+FlightList netFlightListResult;
 bool netWeatherUpdated = false;
 bool netFlightUpdated = false;
 bool netFlightCleared = false;
@@ -290,20 +293,22 @@ void netPollTask(void*) {
                                            : (static_cast<unsigned long>(localCfg.flightPollSec) * 1000UL);
       if (lastFlightPollMs == 0 || (now - lastFlightPollMs) >= flightIntervalMs) {
         lastFlightPollMs = now;
-        FlightInfo latest;
-        if (Flights::fetchClosest(localCfg, latest)) {
-          if (latest.active) {
+        FlightList latestList;
+        if (Flights::fetchAll(localCfg, latestList)) {
+          if (latestList.count > 0 && latestList.items[0].active) {
+            const FlightInfo& closest = latestList.items[0];
             localFlightActive = true;
-            localFlightLastSeenMs = latest.lastSeenMs;
-            Log::printf("[Flight] %s (%s) %s->%s alt=%ldft dist=%.1fkm\n",
-                        latest.callsign,
-                        latest.aircraftType,
-                        latest.origin[0] ? latest.origin : "?",
-                        latest.destination[0] ? latest.destination : "?",
-                        static_cast<long>(latest.altitudeFt),
-                        latest.distanceKm);
+            localFlightLastSeenMs = closest.lastSeenMs;
+            Log::printf("[Flight] %s (%s) %s->%s alt=%ldft dist=%.1fkm (%d in range)\n",
+                        closest.callsign,
+                        closest.aircraftType,
+                        closest.origin[0] ? closest.origin : "?",
+                        closest.destination[0] ? closest.destination : "?",
+                        static_cast<long>(closest.altitudeFt),
+                        closest.distanceKm,
+                        latestList.totalInRange);
             if (netMutex && xSemaphoreTake(netMutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-              netFlightResult = latest;
+              netFlightListResult = latestList;
               netFlightUpdated = true;
               netFlightCleared = false;
               xSemaphoreGive(netMutex);
@@ -497,6 +502,7 @@ void triggerTestFlight() {
   testFlight.trackDeg = 142.0f;
   testFlight.distanceKm = 3.8f;
   testFlight.bearingDeg = 55.0f;
+  testFlight.displayIndex = 1;
   testFlight.totalInRange = 2;
   testFlightUntilMs = millis() + 10000UL;
   lastRenderMs = 0;
@@ -647,17 +653,58 @@ void loop() {
       lastRenderMs = 0;
     }
     if (netFlightUpdated) {
-      flight = netFlightResult;
+      trackedFlights = netFlightListResult;
       netFlightUpdated = false;
-      digitalWrite(LED_PIN, LOW); // Indicate overhead plane
+      if (trackedFlights.count > 0) {
+        if (!cfg.alternateFlights || trackedFlights.count <= 1) {
+          activeFlightIdx = 0;
+          lastFlightCycleMs = now;
+        } else {
+          if (activeFlightIdx >= trackedFlights.count) {
+            activeFlightIdx = 0;
+          }
+          if (lastFlightCycleMs == 0) {
+            lastFlightCycleMs = now;
+          }
+        }
+        flight = trackedFlights.items[activeFlightIdx];
+        digitalWrite(LED_PIN, LOW); // Indicate overhead plane
+      } else {
+        flight.active = false;
+        activeFlightIdx = 0;
+        lastFlightCycleMs = 0;
+        digitalWrite(LED_PIN, HIGH);
+      }
       lastRenderMs = 0;
     } else if (netFlightCleared) {
       flight.active = false;
+      trackedFlights.count = 0;
+      activeFlightIdx = 0;
+      lastFlightCycleMs = 0;
       netFlightCleared = false;
       digitalWrite(LED_PIN, HIGH);
       lastRenderMs = 0;
     }
     xSemaphoreGive(netMutex);
+  }
+
+  // Alternate through detected aircraft when enabled and multiple are in range
+  if (flight.active && trackedFlights.count > 1) {
+    if (cfg.alternateFlights) {
+      unsigned long cycleMs = static_cast<unsigned long>(clampFlightCycleSec(cfg.flightCycleSec)) * 1000UL;
+      if (lastFlightCycleMs == 0) {
+        lastFlightCycleMs = now;
+      } else if ((now - lastFlightCycleMs) >= cycleMs) {
+        lastFlightCycleMs = now;
+        activeFlightIdx = (activeFlightIdx + 1) % trackedFlights.count;
+        flight = trackedFlights.items[activeFlightIdx];
+        lastRenderMs = 0;
+      }
+    } else if (activeFlightIdx != 0) {
+      activeFlightIdx = 0;
+      flight = trackedFlights.items[0];
+      lastRenderMs = 0;
+    }
   }
 
   // Auto-reset if disconnected from Wi-Fi for 5 minutes with no hotspot clients connected
