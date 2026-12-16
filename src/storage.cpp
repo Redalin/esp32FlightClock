@@ -51,6 +51,7 @@ void load(AppConfig& cfg) {
   cfg.use24Hour = prefs.getBool("h24", defaults.use24Hour);
   cfg.useFahrenheit = prefs.getBool("fahr", defaults.useFahrenheit);
   cfg.useImperialDist = prefs.getBool("imp", defaults.useImperialDist);
+  cfg.useAviationUnits = prefs.getBool("avUnit", cfg.useImperialDist);
   cfg.brightness = prefs.getUChar("bright", defaults.brightness);
   cfg.displayOffsetX = clampDisplayOffset(prefs.getChar("offX", defaults.displayOffsetX));
   cfg.displayOffsetY = clampDisplayOffset(prefs.getChar("offY", defaults.displayOffsetY));
@@ -81,6 +82,7 @@ void save(const AppConfig& cfg) {
   prefs.putString("tz", cfg.timezone);
   prefs.putBool("h24", cfg.use24Hour);
   prefs.putBool("fahr", cfg.useFahrenheit);
+  prefs.putBool("avUnit", cfg.useAviationUnits);
   prefs.putBool("imp", cfg.useImperialDist);
   prefs.putUChar("bright", cfg.brightness);
   prefs.putChar("offX", clampDisplayOffset(cfg.displayOffsetX));

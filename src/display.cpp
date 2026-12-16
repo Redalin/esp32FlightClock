@@ -668,7 +668,8 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
   static int32_t lastDistTenths = -1;
   static int32_t lastBearingDeg = -1;
   static int lastTotalInRange = -1;
-  static bool lastImperial = false;
+  static bool lastAviationUnits = false;
+  static bool lastImperialDist = false;
   static int16_t lastCompassHeadingDeg = -1;
   static char lastCallsign[16] = {0};
 
@@ -681,7 +682,8 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
       lastDistTenths == distTenths &&
       lastBearingDeg == bearingInt &&
       lastTotalInRange == flight.totalInRange &&
-      lastImperial == cfg.useImperialDist &&
+      lastAviationUnits == cfg.useAviationUnits &&
+      lastImperialDist == cfg.useImperialDist &&
       lastCompassHeadingDeg == compassHeadingInt &&
       strncmp(lastCallsign, flight.callsign, sizeof(lastCallsign)) == 0) {
     return;
@@ -693,7 +695,8 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
   lastDistTenths = distTenths;
   lastBearingDeg = bearingInt;
   lastTotalInRange = flight.totalInRange;
-  lastImperial = cfg.useImperialDist;
+  lastAviationUnits = cfg.useAviationUnits;
+  lastImperialDist = cfg.useImperialDist;
   lastCompassHeadingDeg = compassHeadingInt;
   strlcpy(lastCallsign, flight.callsign, sizeof(lastCallsign));
 
@@ -772,7 +775,7 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
 
   // Altitude row
   char altNum[16], altBuf[24];
-  if (cfg.useImperialDist) {
+  if (cfg.useAviationUnits) {
     formatThousands(flight.altitudeFt, altNum, sizeof(altNum));
     snprintf(altBuf, sizeof(altBuf), "%s ft", altNum);
   } else {
@@ -796,7 +799,7 @@ void renderFlightScreen(const AppConfig& cfg, const FlightInfo& flight) {
 
   // Speed row
   char spdBuf[24];
-  if (cfg.useImperialDist) {
+  if (cfg.useAviationUnits) {
     snprintf(spdBuf, sizeof(spdBuf), "%.0f kt", flight.speedKnots);
   } else {
     snprintf(spdBuf, sizeof(spdBuf), "%.0f km/h", flight.speedKnots * 1.852f);

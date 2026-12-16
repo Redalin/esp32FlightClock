@@ -874,8 +874,12 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
           <label for="useFahrenheit">Show temperature in &deg;F (Fahrenheit)</label>
         </div>
         <div class="check-row">
+          <input type="checkbox" id="useAviationUnits" name="useAviationUnits" value="true">
+          <label for="useAviationUnits">Use aviation/imperial flight units (ft, kt)</label>
+        </div>
+        <div class="check-row">
           <input type="checkbox" id="useImperialDist" name="useImperialDist" value="true">
-          <label for="useImperialDist">Use aviation/imperial flight units (ft, kt, mi)</label>
+          <label for="useImperialDist">Use imperial distance measurement (mi)</label>
         </div>
         </div>
       </details>
@@ -1170,7 +1174,7 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       'maxAltitudeFt', 'flightSource', 'quietStartHour', 'quietEndHour'
     ];
     const trackedBoolFields = [
-      'use24Hour', 'useFahrenheit', 'useImperialDist', 'quietHoursEnabled'
+      'use24Hour', 'useFahrenheit', 'useAviationUnits', 'useImperialDist', 'quietHoursEnabled'
     ];
     let savedSnapshot = null;
 
@@ -1525,6 +1529,7 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         syncCompassVisual(compassInput.value, false);
         document.getElementById('use24Hour').checked = !!c.use24Hour;
         document.getElementById('useFahrenheit').checked = !!c.useFahrenheit;
+        document.getElementById('useAviationUnits').checked = !!c.useAviationUnits;
         document.getElementById('useImperialDist').checked = !!c.useImperialDist;
         document.getElementById('searchRadiusKm').value = c.searchRadiusKm ?? 5;
         document.getElementById('flightPollSec').value = c.flightPollSec ?? 30;
@@ -1639,7 +1644,7 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       floatSaveBtn.disabled = true;
       const body = new URLSearchParams(new FormData(form));
       // Ensure unchecked checkboxes are explicitly sent as false
-      ['use24Hour', 'useFahrenheit', 'useImperialDist', 'quietHoursEnabled'].forEach((k) => {
+      ['use24Hour', 'useFahrenheit', 'useAviationUnits', 'useImperialDist', 'quietHoursEnabled'].forEach((k) => {
         if (!document.getElementById(k).checked) body.set(k, 'false');
       });
 

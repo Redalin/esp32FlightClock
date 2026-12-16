@@ -60,6 +60,7 @@ void handleGetConfig() {
   doc["timezone"] = gCfg->timezone;
   doc["use24Hour"] = gCfg->use24Hour;
   doc["useFahrenheit"] = gCfg->useFahrenheit;
+  doc["useAviationUnits"] = gCfg->useAviationUnits;
   doc["useImperialDist"] = gCfg->useImperialDist;
   doc["brightness"] = gCfg->brightness;
   doc["displayOffsetX"] = gCfg->displayOffsetX;
@@ -122,6 +123,7 @@ void handlePostConfig() {
 
   if (server.hasArg("use24Hour")) gCfg->use24Hour = parseBool(server.arg("use24Hour"));
   if (server.hasArg("useFahrenheit")) gCfg->useFahrenheit = parseBool(server.arg("useFahrenheit"));
+  if (server.hasArg("useAviationUnits")) gCfg->useAviationUnits = parseBool(server.arg("useAviationUnits"));
   if (server.hasArg("useImperialDist")) gCfg->useImperialDist = parseBool(server.arg("useImperialDist"));
 
   int bright = server.arg("brightness").toInt();
@@ -220,11 +222,21 @@ void handleStatus() {
 
   if (gFlight->active) {
     char fBuf[64];
-    snprintf(fBuf, sizeof(fBuf), "%s (%s) @ %ld ft, %.1f km",
+    long altVal = gCfg->useAviationUnits
+                      ? static_cast<long>(gFlight->altitudeFt)
+                      : static_cast<long>(lroundf(gFlight->altitudeFt * 0.3048f));
+    const char* altUnit = gCfg->useAviationUnits ? "ft" : "m";
+    float distVal = gCfg->useImperialDist
+                        ? (gFlight->distanceKm * 0.621371f)
+                        : gFlight->distanceKm;
+    const char* distUnit = gCfg->useImperialDist ? "mi" : "km";
+    snprintf(fBuf, sizeof(fBuf), "%s (%s) @ %ld %s, %.1f %s",
              gFlight->callsign,
              gFlight->aircraftType[0] ? gFlight->aircraftType : "?",
-             static_cast<long>(gFlight->altitudeFt),
-             gFlight->distanceKm);
+             altVal,
+             altUnit,
+             distVal,
+             distUnit);
     doc["flight"] = fBuf;
   } else {
     doc["flight"] = "None in range";

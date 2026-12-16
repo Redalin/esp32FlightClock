@@ -53,7 +53,8 @@ struct AppConfig {
   String timezone = "UTC0";
   bool use24Hour = true;
   bool useFahrenheit = false;
-  bool useImperialDist = false; // false = km & ft/m, true = mi & ft
+  bool useAviationUnits = false; // false = m & km/h, true = ft & kt
+  bool useImperialDist = false;  // false = km, true = mi
   uint8_t brightness = 220;     // 20..255
   int8_t displayOffsetX = 0;    // -30..30 px
   int8_t displayOffsetY = 0;    // -30..30 px
