@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>ESP32-C3 Flight Clock — Web Flasher</title>
-    <link rel="stylesheet" href="/styles.css?v=3" />
+    <link rel="stylesheet" href="/styles.css?v=4" />
   </head>
   <body>
     <main class="shell">
@@ -86,9 +86,19 @@
 
         <p class="flash-hint">
           Connect your ESP32-C3 Super Mini with a data-capable USB-C cable, then click
-          <strong>Flash via USB</strong>. Selecting the serial port will immediately erase the chip
-          and install the selected firmware.
+          <strong>Flash via USB</strong>. Your saved Wi-Fi and device settings are preserved unless
+          you enable <strong>Erase all settings</strong> below.
         </p>
+
+        <div class="flash-options">
+          <label class="checkbox-field" for="erase-settings-checkbox">
+            <input type="checkbox" id="erase-settings-checkbox" />
+            <span class="checkbox-label">
+              <strong>Erase all settings</strong>
+              <span class="muted">Full chip erase — wipes saved Wi-Fi credentials and device settings</span>
+            </span>
+          </label>
+        </div>
 
         <div class="flash-actions">
           <button class="primary-btn" id="flash-btn" type="button" disabled>
@@ -142,6 +152,6 @@
       </details>
     </main>
 
-    <script type="module" src="/app.js?v=3"></script>
+    <script type="module" src="/app.js?v=4"></script>
   </body>
 </html>

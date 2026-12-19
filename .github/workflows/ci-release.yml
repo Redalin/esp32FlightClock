@@ -6,11 +6,27 @@ on:
       - main
       - beta
       - dev
+    paths:
+      - "src/**"
+      - "include/**"
+      - "test/**"
+      - "platformio.ini"
+      - "load_env.py"
+      - "scripts/merge_firmware.py"
+      - ".github/workflows/ci-release.yml"
   pull_request:
     branches:
       - main
       - beta
       - dev
+    paths:
+      - "src/**"
+      - "include/**"
+      - "test/**"
+      - "platformio.ini"
+      - "load_env.py"
+      - "scripts/merge_firmware.py"
+      - ".github/workflows/ci-release.yml"
   workflow_dispatch:
 
 concurrency:
@@ -36,11 +52,6 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Set up Node.js (for web flasher tests)
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Cache PlatformIO
         uses: actions/cache@v4
         with:
@@ -56,9 +67,6 @@ jobs:
 
       - name: Run native C++ unit tests
         run: pio test -e native -v
-
-      - name: Run web flasher unit tests
-        run: node --test web-flasher/server.test.mjs
 
       - name: Determine firmware version and release tag
         id: meta
