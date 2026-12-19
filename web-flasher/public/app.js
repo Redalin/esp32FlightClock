@@ -13,6 +13,7 @@ const els = {
   metaDate: document.getElementById("meta-date"),
   metaSize: document.getElementById("meta-size"),
   metaGithubLink: document.getElementById("meta-github-link"),
+  eraseSettingsCheckbox: document.getElementById("erase-settings-checkbox"),
   flashBtn: document.getElementById("flash-btn"),
   flashProgressWrap: document.getElementById("flash-progress-wrap"),
   flashStatus: document.getElementById("flash-status"),
@@ -27,6 +28,9 @@ const els = {
 };
 
 const SCREEN_STORAGE_KEY = "flightclock.selectedScreen";
+// ESP32-C3 min_spiffs partition table: NVS lives at 0x9000..0xDFFF, otadata at 0xE000.
+const NVS_OFFSET = 0x9000;
+const OTADATA_OFFSET = 0xe000;
 
 let state = {
   repo: "",
@@ -387,11 +391,16 @@ async function flashSelectedRelease() {
     return;
   }
 
+  const eraseAll = Boolean(els.eraseSettingsCheckbox?.checked);
+
   isFlashing = true;
   els.screenSelect.disabled = true;
   els.branchSelect.disabled = true;
   els.versionSelect.disabled = true;
   els.refreshBtn.disabled = true;
+  if (els.eraseSettingsCheckbox) {
+    els.eraseSettingsCheckbox.disabled = true;
+  }
   updateFlashButtonState();
 
   els.flashProgressWrap.hidden = false;
@@ -434,16 +443,39 @@ async function flashSelectedRelease() {
     const chip = await esploader.main();
     appendLog(`Connected: ${chip}\n`);
 
-    setProgress(`Erasing & flashing ${selectedRelease.tag}…`, null);
+    const fileArray =
+      eraseAll || firmwareBytes.length <= OTADATA_OFFSET
+        ? [{ data: firmwareBytes, address: 0x0 }]
+        : [
+            { data: firmwareBytes.slice(0, NVS_OFFSET), address: 0x0 },
+            { data: firmwareBytes.slice(OTADATA_OFFSET), address: OTADATA_OFFSET },
+          ];
+    const totalBytes = fileArray.reduce((sum, part) => sum + part.data.length, 0);
+
+    appendLog(
+      eraseAll
+        ? "Mode: Full flash erase (all settings will be wiped)\n"
+        : "Mode: Preserving saved settings (skipping NVS partition 0x9000–0xDFFF)\n"
+    );
+    setProgress(
+      eraseAll
+        ? `Erasing & flashing ${selectedRelease.tag}…`
+        : `Flashing ${selectedRelease.tag}…`,
+      null
+    );
     await esploader.writeFlash({
-      fileArray: [{ data: firmwareBytes, address: 0x0 }],
+      fileArray,
       flashSize: "keep",
       flashMode: "keep",
       flashFreq: "keep",
-      eraseAll: true,
+      eraseAll,
       compress: true,
-      reportProgress: (_fileIndex, written, total) => {
-        const pct = total > 0 ? (written / total) * 100 : 0;
+      reportProgress: (fileIndex, written, _total) => {
+        let completedBefore = 0;
+        for (let i = 0; i < fileIndex; i++) {
+          completedBefore += fileArray[i].data.length;
+        }
+        const pct = totalBytes > 0 ? ((completedBefore + written) / totalBytes) * 100 : 0;
         setProgress(`Flashing ${selectedRelease.tag}…`, pct);
       },
     });
@@ -472,6 +504,9 @@ async function flashSelectedRelease() {
     els.branchSelect.disabled = !state.branches.length;
     els.versionSelect.disabled = !(state.releasesByBranch[els.branchSelect.value]?.length);
     els.refreshBtn.disabled = false;
+    if (els.eraseSettingsCheckbox) {
+      els.eraseSettingsCheckbox.disabled = false;
+    }
     updateFlashButtonState();
   }
 }
