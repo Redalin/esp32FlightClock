@@ -213,6 +213,7 @@ void renderFrame(DrawFn&& drawFn) {
     spr.fillSprite(COL_BG);
     drawFn();
     rawSpr.pushSprite(screenOffsetX, bandY + screenOffsetY);
+    tft.waitDMA();
   }
   tft.endWrite();
 }
@@ -773,13 +774,22 @@ void renderClockWeather(const AppConfig& cfg,
         int hr12 = timeinfo.tm_hour % 12;
         if (hr12 == 0) hr12 = 12;
         snprintf(timeBuf, sizeof(timeBuf), "%d:%02d", hr12, timeinfo.tm_min);
+        spr.setFont(&fonts::Font8);
+        int timeW = spr.textWidth(timeBuf);
+        int pillW = 40;
+        int gap = 8;
+        int totalW = timeW + gap + pillW;
+        int startX = kCx - totalW / 2;
+        spr.setTextDatum(lgfx::middle_left);
         spr.setTextColor(COL_WHITE, COL_BG);
-        drawText(timeBuf, 156, 118, &fonts::Font8);
+        drawText(timeBuf, startX, 118, &fonts::Font8);
 
-        spr.fillRoundRect(266, 102, 42, 26, 7, COL_PANEL);
-        spr.drawRoundRect(266, 102, 42, 26, 7, COL_TEAL);
+        int pillX = startX + timeW + gap;
+        spr.fillRoundRect(pillX, 105, pillW, 26, 7, COL_PANEL);
+        spr.drawRoundRect(pillX, 105, pillW, 26, 7, COL_TEAL);
+        spr.setTextDatum(lgfx::middle_center);
         spr.setTextColor(COL_CYAN, COL_PANEL);
-        drawText(timeinfo.tm_hour >= 12 ? "PM" : "AM", 287, 115, &fonts::Font2);
+        drawText(timeinfo.tm_hour >= 12 ? "PM" : "AM", pillX + pillW / 2, 118, &fonts::Font2);
       }
     } else {
       spr.setTextDatum(lgfx::middle_center);
@@ -787,30 +797,30 @@ void renderClockWeather(const AppConfig& cfg,
       drawText("SYNCING TIME...", kCx, 118, &fonts::Font4);
     }
 
-    // Expanded Weather Card (276 x 130)
-    spr.fillRoundRect(42, 172, 276, 130, 18, COL_PANEL);
-    spr.drawRoundRect(42, 172, 276, 130, 18, COL_PANEL_EDGE);
+    // Expanded Weather Card (260 x 122, stays cleanly inside the circular bezel)
+    spr.fillRoundRect(50, 172, 260, 122, 16, COL_PANEL);
+    spr.drawRoundRect(50, 172, 260, 122, 16, COL_PANEL_EDGE);
 
     if (!cfg.locationConfigured) {
       spr.setTextDatum(lgfx::middle_center);
       spr.setTextColor(COL_AMBER, COL_PANEL);
-      drawText("Set GPS Location in Web UI", kCx, 218, &fonts::Font2);
+      drawText("Set GPS Location in Web UI", kCx, 214, &fonts::Font2);
       spr.setTextColor(COL_CYAN, COL_PANEL);
-      drawText(ipStr && ipStr[0] ? ipStr : "flightclock.local", kCx, 254, &fonts::Font4);
+      drawText(ipStr && ipStr[0] ? ipStr : "flightclock.local", kCx, 248, &fonts::Font4);
     } else if (weather.valid) {
-      drawWeatherIcon(94, 214, weather.weatherCode, weather.isDay, COL_PANEL, 1.45f);
+      drawWeatherIcon(96, 212, weather.weatherCode, weather.isDay, COL_PANEL, 1.4f);
 
       float temp = cfg.useFahrenheit ? (weather.tempC * 9.0f / 5.0f + 32.0f) : weather.tempC;
-      drawTempWithDegree(146, 200, temp, cfg.useFahrenheit, COL_WHITE, COL_PANEL, &fonts::Font4, 4);
+      drawTempWithDegree(146, 198, temp, cfg.useFahrenheit, COL_WHITE, COL_PANEL, &fonts::Font4, 4);
 
       spr.setTextDatum(lgfx::middle_left);
       spr.setTextColor(COL_SKY, COL_PANEL);
-      drawText(Weather::describeCode(weather.weatherCode), 146, 232, &fonts::Font2);
+      drawText(Weather::describeCode(weather.weatherCode), 146, 228, &fonts::Font2);
 
       // Divider & 3-column metrics strip (HIGH / LOW / HUMIDITY)
-      spr.drawFastHLine(58, 252, 244, COL_PANEL_EDGE);
-      spr.drawFastVLine(140, 258, 36, COL_PANEL_EDGE);
-      spr.drawFastVLine(220, 258, 36, COL_PANEL_EDGE);
+      spr.drawFastHLine(64, 246, 232, COL_PANEL_EDGE);
+      spr.drawFastVLine(142, 252, 34, COL_PANEL_EDGE);
+      spr.drawFastVLine(218, 252, 34, COL_PANEL_EDGE);
 
       float tMin = cfg.useFahrenheit ? (weather.tempMinC * 9.0f / 5.0f + 32.0f) : weather.tempMinC;
       float tMax = cfg.useFahrenheit ? (weather.tempMaxC * 9.0f / 5.0f + 32.0f) : weather.tempMaxC;
@@ -822,32 +832,41 @@ void renderClockWeather(const AppConfig& cfg,
 
       spr.setTextDatum(lgfx::middle_center);
       spr.setTextColor(COL_MUTED, COL_PANEL);
-      drawText("HIGH", 96, 266, &fonts::Font0);
-      drawText("LOW", 180, 266, &fonts::Font0);
-      drawText("HUMIDITY", 264, 266, &fonts::Font0);
+      drawText("HIGH", 100, 260, &fonts::Font0);
+      drawText("LOW", 180, 260, &fonts::Font0);
+      drawText("HUMIDITY", 260, 260, &fonts::Font0);
 
       spr.setTextColor(COL_AMBER, COL_PANEL);
-      drawText(hiBuf, 96, 285, &fonts::Font2);
+      drawText(hiBuf, 100, 278, &fonts::Font2);
       spr.setTextColor(COL_SKY, COL_PANEL);
-      drawText(loBuf, 180, 285, &fonts::Font2);
+      drawText(loBuf, 180, 278, &fonts::Font2);
       spr.setTextColor(COL_CYAN, COL_PANEL);
-      drawText(rhBuf, 264, 285, &fonts::Font2);
+      drawText(rhBuf, 260, 278, &fonts::Font2);
     } else {
       spr.setTextDatum(lgfx::middle_center);
       spr.setTextColor(COL_MUTED, COL_PANEL);
-      drawText("Fetching weather...", kCx, 237, &fonts::Font4);
+      drawText("Fetching weather...", kCx, 233, &fonts::Font4);
     }
 
-    // Bottom status bar: Wi-Fi icon + version (and IP if available)
-    drawWifiIcon(126, 328, wifiOk);
-    spr.setTextDatum(lgfx::middle_left);
-    spr.setTextColor(COL_MUTED, COL_BG);
-    if (wifiOk && ipStr && ipStr[0]) {
+    // Bottom status bar: centered Wi-Fi icon + version (and IP if available)
+    {
       char footBuf[40];
-      snprintf(footBuf, sizeof(footBuf), "v" FW_VERSION "  |  %s", ipStr);
-      drawText(footBuf, 142, 328, &fonts::Font0);
-    } else {
-      drawText("v" FW_VERSION, 142, 328, &fonts::Font2);
+      const lgfx::IFont* footFont = &fonts::Font2;
+      if (wifiOk && ipStr && ipStr[0]) {
+        snprintf(footBuf, sizeof(footBuf), "v" FW_VERSION " | %s", ipStr);
+        footFont = &fonts::Font0;
+      } else {
+        snprintf(footBuf, sizeof(footBuf), "v" FW_VERSION);
+      }
+      spr.setFont(footFont);
+      int textW = spr.textWidth(footBuf);
+      int iconW = 16;
+      int gap = 6;
+      int startX = kCx - (iconW + gap + textW) / 2;
+      drawWifiIcon(startX + iconW / 2, 326, wifiOk);
+      spr.setTextDatum(lgfx::middle_left);
+      spr.setTextColor(COL_MUTED, COL_BG);
+      drawText(footBuf, startX + iconW + gap, 326, footFont);
     }
 #else
     // Outer precision bezel & ticks (240x240)
