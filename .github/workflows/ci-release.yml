@@ -90,19 +90,18 @@ jobs:
           echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "Resolved FW_VERSION=${FW_VERSION}, RELEASE_TAG=${RELEASE_TAG}, IS_PRERELEASE=${IS_PRERELEASE}"
 
-      - name: Build ESP32-C3 firmware (1.28" GC9A01 & 2.1" GC9B72)
+      - name: Build & package 1.28" GC9A01 firmware
         run: |
           pio run -e esp32-c3-supermini
-          pio run -e esp32-c3-supermini-21
-
-      - name: Package OTA and merged factory firmware for both screens
-        run: |
-          ls -la .pio/build/esp32-c3-supermini .pio/build/esp32-c3-supermini-21
           python3 scripts/merge_firmware.py \
             --env esp32-c3-supermini \
             --variant 1.28-gc9a01 \
             --version "${{ steps.meta.outputs.release_tag }}" \
             --out-dir dist
+
+      - name: Build & package 2.1" GC9B72 firmware
+        run: |
+          pio run -e esp32-c3-supermini-21
           python3 scripts/merge_firmware.py \
             --env esp32-c3-supermini-21 \
             --variant 2.1-gc9b72 \
