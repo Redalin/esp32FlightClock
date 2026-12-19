@@ -1,0 +1,43 @@
+name: Test Web Flasher
+
+on:
+  push:
+    branches:
+      - main
+      - beta
+      - dev
+    paths:
+      - "web-flasher/**"
+      - ".github/workflows/web-flasher.yml"
+  pull_request:
+    branches:
+      - main
+      - beta
+      - dev
+    paths:
+      - "web-flasher/**"
+      - ".github/workflows/web-flasher.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: web-flasher-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-web-flasher:
+    name: Test Web Flasher
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check client JS syntax
+        run: node --check web-flasher/public/app.js
+
+      - name: Run web flasher unit tests
+        run: node --test web-flasher/server.test.mjs
