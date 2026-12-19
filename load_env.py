@@ -75,7 +75,9 @@ generate_gzip_web_ui(
 fw_version = read_fw_version(os.path.join(project_dir, "include", "config.h"))
 if fw_version:
     safe_ver = re.sub(r"[^0-9A-Za-z._-]", "_", fw_version)
-    env.Replace(PROGNAME=f"firmware_v{safe_ver}")
+    pioenv = env.get("PIOENV", "")
+    variant_suffix = "_2.1-gc9b72" if "21" in pioenv else "_1.28-gc9a01"
+    env.Replace(PROGNAME=f"firmware_v{safe_ver}{variant_suffix}")
 
 env_vars = {}
 for candidate in (

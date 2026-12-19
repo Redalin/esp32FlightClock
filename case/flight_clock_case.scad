@@ -96,18 +96,6 @@ module main_body() {
             }
     }
 
-    // ESP32-C3 Super Mini side retention rails (along -Y wall)
-    rail_thick = 1.6;
-    rail_h = 4.5;
-    rail_z = case_depth - rail_h;
-    for (s = [-1, 1]) {
-        translate([s * (esp_w / 2 + rail_thick / 2), -inner_h / 2 + esp_l / 2, rail_z])
-            cube([rail_thick, esp_l, rail_h], center = false);
-        // Backstop at +Y end of ESP32
-    }
-    translate([-esp_w / 2 - rail_thick, -inner_h / 2 + esp_l, rail_z])
-        cube([esp_w + 2 * rail_thick, rail_thick, rail_h]);
-
     // 4 Corner bosses for back cover screws
     corner_x = inner_w / 2 - 2.5;
     corner_y = inner_h / 2 - 2.5;

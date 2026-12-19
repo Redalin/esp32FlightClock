@@ -11,7 +11,6 @@ Run:
 from pathlib import Path
 from build123d import (
     Align,
-    Box,
     Cylinder,
     Part,
     Pos,
@@ -121,26 +120,6 @@ def build_main_body() -> Part:
         )
         body += boss
         body -= hole
-
-    # ESP32-C3 Super Mini retention cradle (aligned to -Y wall)
-    rail_thick = 1.6
-    rail_h = 4.5
-    rail_z = CASE_DEPTH - rail_h
-    esp_y_center = -INNER_H / 2 + ESP_L / 2
-
-    for sx in (-1, 1):
-        rail = Pos(sx * (ESP_W / 2 + rail_thick / 2), esp_y_center, rail_z) * Box(
-            rail_thick, ESP_L, rail_h, align=(Align.CENTER, Align.CENTER, Align.MIN)
-        )
-        body += rail
-
-    backstop = Pos(0, -INNER_H / 2 + ESP_L + rail_thick / 2, rail_z) * Box(
-        ESP_W + 2 * rail_thick,
-        rail_thick,
-        rail_h,
-        align=(Align.CENTER, Align.CENTER, Align.MIN),
-    )
-    body += backstop
 
     # 4 Corner lid screw bosses
     cx = INNER_W / 2 - 2.5
